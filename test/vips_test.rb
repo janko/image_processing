@@ -112,6 +112,64 @@ describe "ImageProcessing::Vips" do
     assert_includes fields, "icc-profile-data"
   end if Vips.at_least_libvips?(8, 15)
 
+  describe "stripping the color profile" do
+    # [200, 60, 40] in sRGB, tagged with the Display P3 profile
+    def p3_image(format: :uchar)
+      image = (Vips::Image.black(8, 8, bands: 3) + [200, 60, 40]).cast(:uchar).copy(interpretation: :srgb)
+      image = (image.cast(:ushort) * 257).cast(:ushort).copy(interpretation: :rgb16) if format == :ushort
+      image.icc_transform("p3", input_profile: "srgb", depth: format == :ushort ? 16 : 8)
+    end
+
+    def save(image, **options)
+      result = ImageProcessing::Vips.source(image).saver(**options).convert("png").call
+      Vips::Image.new_from_file(result.path)
+    end
+
+    def assert_color(expected, actual, delta: 2)
+      expected.zip(actual).each { |e, a| assert_in_delta e, a, delta }
+    end
+
+    it "converts colors to sRGB" do
+      [{ keep: :none }, { keep: [:exif, :xmp] }, { keep: "exif:xmp" }, { strip: true }].each do |options|
+        image = save(p3_image, **options)
+
+        refute_includes image.get_fields, "icc-profile-data"
+        assert_color [200, 60, 40], image.getpoint(0, 0)
+      end
+    end
+
+    it "converts grayscale images to sGrey" do
+      gray = p3_image.colourspace(:b_w)
+      image = save(gray, keep: :none)
+
+      assert_equal 1, image.bands
+      assert_color gray.icc_transform("sgrey", embedded: true).getpoint(0, 0), image.getpoint(0, 0)
+    end
+
+    it "preserves 16-bit depth" do
+      image = save(p3_image(format: :ushort), keep: :none)
+
+      assert_equal :ushort, image.format
+      assert_color [200 * 257, 60 * 257, 40 * 257], image.getpoint(0, 0), delta: 2 * 257
+    end
+
+    it "keeps colors when the profile is kept" do
+      [{}, { keep: :icc }, { keep: :all }, { keep: :none, profile: "srgb" }].each do |options|
+        image = save(p3_image, **options)
+
+        assert_includes image.get_fields, "icc-profile-data"
+      end
+
+      assert_color p3_image.getpoint(0, 0), save(p3_image, keep: :icc).getpoint(0, 0)
+    end
+
+    it "leaves images without a profile unchanged" do
+      image = (Vips::Image.black(8, 8, bands: 3) + [200, 60, 40]).cast(:uchar).copy(interpretation: :srgb)
+
+      assert_equal [200, 60, 40], save(image, keep: :none).getpoint(0, 0)
+    end
+  end if Vips.at_least_libvips?(8, 15)
+
   it "fails on truncated images with :fail_on loader option" do
     truncated = copy_to_tempfile(StringIO.new(@portrait.read(30_000)), ".jpg")
     ImageProcessing::Vips.call(truncated) # loads by default
@@ -555,6 +613,32 @@ describe "ImageProcessing::Vips" do
 
       assert_equal [100, 100], trim(faint).size
       assert_equal [10, 15], trim(faint, threshold: 2).size
+    end
+
+    it "measures threshold the same way for 16-bit images" do
+      # off-white spot that's within the default threshold in 8-bit
+      [[:rgb16, [65535, 65535, 65535], [65000, 65000, 65000]],
+       [:grey16, [65535], [65000]]].each do |interpretation, background, spot|
+        image = (Vips::Image.black(100, 100, bands: background.size) + background).cast(:ushort)
+        image = image.draw_rect(spot, 5, 5, 8, 8, fill: true)
+        image = image.draw_rect(background.map { 0 }, 20, 30, 10, 15, fill: true)
+        image = image.copy(interpretation:)
+
+        trimmed = trim(image)
+
+        assert_equal [10, 15], trimmed.size
+        assert_equal :ushort, trimmed.format
+        assert_equal [10, 15], trim(image, background: background.map { 255 }).size
+      end
+    end
+
+    it "trims 16-bit images with transparent background" do
+      image = (Vips::Image.black(100, 100, bands: 4) + [0, 0, 0, 0]).cast(:ushort)
+      image = image.draw_rect([0, 0, 0, 65535], 20, 30, 10, 15, fill: true)
+      image = image.copy(interpretation: :rgb16)
+
+      assert_equal [10, 15], trim(image).size
+      assert_equal [10, 15], trim(image, background: [0, 0, 0, 0]).size
     end
 
     it "accepts additional find_trim options" do

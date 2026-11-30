@@ -64,6 +64,8 @@ module ImageProcessing
       def self.save_image(image, path, format = nil, saver: nil, quality: nil, **options)
         options[:Q] = quality if quality
 
+        image = Utils.convert_to_standard_profile(image) if Utils.strips_profile?(options)
+
         if saver
           image.public_send(:"#{saver}save", path, **options)
         elsif format
@@ -142,15 +144,19 @@ module ImageProcessing
         # find_trim's median filter needs at least 3x3 pixels
         return image if image.width < 3 || image.height < 3
 
-        color, alpha = trim_background(background)
+        # search an 8-bit version of the image, so that the threshold and the
+        # background mean the same regardless of the image's bit depth
+        probe = trim_probe
 
-        box = image.find_trim(threshold:, background: color, **)
+        color, alpha = trim_background(probe, background)
 
-        if image.has_alpha?
+        box = probe.find_trim(threshold:, background: color, **)
+
+        if probe.has_alpha?
           # Flattening can make content indistinguishable from a transparent
           # background (e.g. black content on transparent black), so search
           # the alpha channel separately and combine the results.
-          alpha_box = image.extract_band(image.bands - 1)
+          alpha_box = probe.extract_band(probe.bands - 1)
             .find_trim(threshold:, background: [alpha], **)
 
           box = union_box(box, alpha_box)
@@ -222,10 +228,20 @@ module ImageProcessing
         image
       end
 
+      # Returns the image #trim searches for edges, converting images that
+      # aren't 8-bit (e.g. 16-bit PNGs) into 8-bit ones.
+      def trim_probe
+        return image if image.format == :uchar
+
+        color_bands = image.has_alpha? ? image.bands - 1 : image.bands
+
+        image.colourspace(color_bands < 3 ? :b_w : :srgb)
+      end
+
       # Returns the background color and alpha for #trim. Defaults to the
       # top-left pixel, and takes the alpha from it when the given background
       # doesn't include it.
-      def trim_background(background)
+      def trim_background(image, background)
         pixel = image.getpoint(0, 0)
         background = Array(background || pixel)
 
@@ -275,6 +291,53 @@ module ImageProcessing
 
       module Utils
         module_function
+
+        ICC_PROFILE = "icc-profile-data"
+        KEEP_ICC    = 8 # VIPS_FOREIGN_KEEP_ICC
+
+        # Returns whether the saver options remove the ICC profile, which is
+        # the case when stripping metadata without keeping the profile.
+        def strips_profile?(options)
+          return false if options[:profile] # the given profile gets embedded
+          return true if options[:strip]
+          return false unless options.key?(:keep)
+
+          keep = options[:keep]
+
+          if keep.is_a?(Integer)
+            (keep & KEEP_ICC).zero?
+          else
+            (Array(keep).flat_map { |flag| flag.to_s.downcase.scan(/\w+/) } & %w[icc all]).empty?
+          end
+        end
+
+        # Images without a color profile are displayed as sRGB, so removing
+        # a different profile (e.g. Display P3 or Adobe RGB) changes how the
+        # colors look. This converts the pixels into sRGB, so that the image
+        # looks the same once the profile is gone.
+        def convert_to_standard_profile(image)
+          return image if image.get_typeof(ICC_PROFILE).zero?
+
+          profile = image.get(ICC_PROFILE)
+          return image if srgb_profile?(profile)
+
+          color_bands = image.has_alpha? ? image.bands - 1 : image.bands
+          depth       = image.format == :ushort ? 16 : 8
+
+          image.icc_transform(color_bands < 3 ? "sgrey" : "srgb", embedded: true, depth:)
+        rescue ::Vips::Error
+          image # the profile is corrupt or doesn't match the image
+        end
+
+        # Returns whether the ICC profile is the common sRGB IEC61966-2.1
+        # profile, which matches how images without a profile are displayed,
+        # so converting from it can be skipped.
+        def srgb_profile?(profile)
+          profile.bytesize >= 128 &&
+            profile.byteslice(16, 4) == "RGB " &&  # color space
+            profile.byteslice(48, 4) == "IEC " &&  # device manufacturer
+            profile.byteslice(52, 4) == "sRGB"     # device model
+        end
 
         # libvips uses various loaders depending on the input format.
         def select_valid_loader_options(source_path, options)

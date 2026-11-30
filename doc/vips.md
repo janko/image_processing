@@ -328,8 +328,10 @@ ImageProcessing::Vips
 ```
 
 Pixels are considered background when they differ from it by less than
-`:threshold` (default `10`). It's measured in pixel values (e.g. 0–255 for
-8-bit images), not in percentages like ImageMagick's `-fuzz`.
+`:threshold` (default `10`). It's measured in 8-bit pixel values (0–255), not
+in percentages like ImageMagick's `-fuzz`. Images with a higher bit depth (e.g.
+16-bit PNGs) are searched as 8-bit sRGB, so `:threshold` and `:background` are
+given in 8-bit values for them too, while the crop keeps the original depth.
 
 ```rb
 ImageProcessing::Vips
@@ -569,6 +571,12 @@ ImageProcessing::Vips
   .saver(keep: :icc)  # keep only the ICC profile
   # ...
 ```
+
+When the ICC profile is stripped, the image is first converted to sRGB (or sGrey
+for grayscale images), because images without a profile are displayed as sRGB.
+This keeps wide-gamut images (e.g. Display P3 or Adobe RGB) from looking washed
+out. The conversion is skipped for images without a profile or with the common
+sRGB IEC61966-2.1 profile.
 
 If the `#saver` clause is repeated multiple times, the options are merged.
 

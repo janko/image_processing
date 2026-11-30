@@ -1,5 +1,9 @@
 ## HEAD
 
+* [vips] Convert images to sRGB before stripping their ICC profile with the `:keep` or `:strip` saver options, so that wide-gamut images keep their colors
+
+* [vips] Make `#trim` treat `:threshold` and `:background` as 8-bit values for 16-bit images as well
+
 * [vips] `.valid_image?` now returns `false` for truncated and corrupt images on libvips 8.12+
 
 * [vips] Document the `:keep` saver option and the `:fail_on` loader option, which replace the deprecated `:strip` and `:fail` options
