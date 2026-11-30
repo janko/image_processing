@@ -1,6 +1,7 @@
 require "test_helper"
 require "image_processing/vips"
 require "pathname"
+require "minitest/mock"
 
 describe "ImageProcessing::Vips" do
   before do
@@ -119,6 +120,84 @@ describe "ImageProcessing::Vips" do
     error = assert_raises(Vips::Error) { ImageProcessing::Vips.loader(fail_on: :error).call(truncated) }
     assert_match "premature end", error.message
   end if Vips.at_least_libvips?(8, 12)
+
+  describe ":max_pixels loader option" do
+    it "fails on images with more pixels than the limit" do
+      error = assert_raises(ImageProcessing::Error) do
+        ImageProcessing::Vips.loader(max_pixels: 600 * 800 - 1).call(@portrait)
+      end
+      assert_equal "image has 480000 pixels (600x800), which exceeds the limit of 479999", error.message
+    end
+
+    it "accepts images within the limit" do
+      result = ImageProcessing::Vips.loader(max_pixels: 600 * 800).call(@portrait)
+      assert_dimensions [600, 800], result
+    end
+
+    it "is ignored when nil" do
+      result = ImageProcessing::Vips.loader(max_pixels: nil).call(@portrait)
+      assert_dimensions [600, 800], result
+    end
+
+    it "checks Vips::Image sources" do
+      pipeline = ImageProcessing::Vips.source(Vips::Image.new_from_file(@portrait.path))
+
+      assert_raises(ImageProcessing::Error) { pipeline.loader(max_pixels: 1000).call }
+    end
+
+    it "keeps resize-on-load" do
+      thumbnail = Vips::Image.method(:thumbnail)
+      calls     = 0
+      counting  = ->(*args, **options) { calls += 1; thumbnail.(*args, **options) }
+
+      Vips::Image.stub(:thumbnail, counting) do
+        result = ImageProcessing::Vips.source(@portrait).loader(max_pixels: 600 * 800).resize_to_limit!(400, 400)
+        assert_dimensions [300, 400], result
+
+        assert_raises(ImageProcessing::Error) do
+          ImageProcessing::Vips.source(@portrait).loader(max_pixels: 1000).resize_to_limit!(400, 400)
+        end
+      end
+
+      assert_equal 1, calls
+    end
+
+    it "is applied together with other loader options" do
+      result = ImageProcessing::Vips.loader(max_pixels: 300 * 400, shrink: 2).call(@portrait)
+      assert_dimensions [300, 400], result
+    end
+  end
+
+  describe ":timeout saver option" do
+    it "aborts saving after the given number of seconds" do
+      slow = Vips::Image.gaussnoise(10_000, 10_000).gaussblur(20)
+
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      error = assert_raises(ImageProcessing::Error) do
+        ImageProcessing::Vips.source(slow).saver(timeout: 0.1).convert("png").call
+      end
+
+      assert_equal "processing timed out after 0.1 seconds", error.message
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 5
+    end
+
+    it "saves the image when it finishes in time" do
+      result = ImageProcessing::Vips.saver(timeout: 30).call(@portrait)
+      assert_dimensions [600, 800], result
+    end
+
+    it "is applied together with a forced saver" do
+      result = ImageProcessing::Vips.saver(timeout: 30, saver: :png).call(@portrait)
+      assert_dimensions [600, 800], result
+    end
+
+    it "doesn't affect the source image" do
+      image = Vips::Image.new_from_file(@portrait.path)
+      ImageProcessing::Vips.source(image).saver(timeout: 30).call
+
+      assert_dimensions [600, 800], ImageProcessing::Vips.source(image).call
+    end
+  end
 
   it "converts :quality saver option to :Q" do
     result1 = ImageProcessing::Vips.saver(quality: 50).call(@portrait)
@@ -622,6 +701,19 @@ describe "ImageProcessing::Vips" do
     it "accepts Vips::Image object" do
       overlay = Vips::Image.new_from_file(@landscape.path)
       assert_similar fixture_image("composited.jpg"), @pipeline.composite!(overlay)
+    end
+
+    it "auto rotates overlays loaded from files" do
+      # 100x40 green image that's displayed upright as 40x100
+      overlay = (Vips::Image.black(100, 40, bands: 3) + [0, 255, 0]).cast(:uchar).copy(interpretation: :srgb)
+      overlay = overlay.mutate { |image| image.set_type!(GObject::GINT_TYPE, "orientation", 6) }
+      overlay_file = Tempfile.new(["overlay", ".jpg"])
+      overlay.write_to_file(overlay_file.path)
+
+      result = Vips::Image.new_from_file(@pipeline.composite!(overlay_file.path).path)
+
+      assert_in_delta 255, result.getpoint(20, 80)[1], 10  # inside the upright overlay
+      refute_in_delta 255, result.getpoint(80, 20)[1], 10  # outside of it
     end
 
     it "accepts :mode" do

@@ -9,6 +9,8 @@ The `ImageProcessing::Vips` module contains processing macros that use the
 * [Usage](#usage)
   * [Resize-on-load](#resize-on-load)
   * [Untrusted loaders](#untrusted-loaders)
+  * [Large and slow images](#large-and-slow-images)
+  * [Memory usage](#memory-usage)
 * [Methods](#methods)
   * [`.valid_image?`](#valid_image)
   * [`#resize_to_limit`](#resize_to_limit)
@@ -118,6 +120,59 @@ Vips.block_untrusted(false)
 
 If the `VIPS_BLOCK_UNTRUSTED` environment variable is set, this gem leaves the
 setting to libvips, which then blocks untrusted operations on its own.
+
+### Large and slow images
+
+A small file can decode into a huge image (a "decompression bomb"), which can
+exhaust memory and CPU. When processing images uploaded by users, you can
+limit the number of pixels an image may have with the `:max_pixels` loader
+option:
+
+```rb
+ImageProcessing::Vips
+  .loader(max_pixels: 16383 * 16383) # same default limit as sharp
+  .resize_to_limit(400, 400)
+  .call(image) #~> ImageProcessing::Error: image has ... pixels, which exceeds the limit of ...
+```
+
+Only the image header is read for this check, and unlike other loader options
+it doesn't disable [resize-on-load].
+
+You can also abort processing that takes too long with the `:timeout` saver
+option, given in seconds:
+
+```rb
+ImageProcessing::Vips
+  .saver(timeout: 10)
+  .resize_to_limit(400, 400)
+  .call(image) #~> ImageProcessing::Error: processing timed out after 10 seconds
+```
+
+The timeout covers the saving step, which is where libvips does the actual
+processing. It requires ruby-vips 2.1+.
+
+### Memory usage
+
+libvips processes images using multiple threads, and with glibc's memory
+allocator (used on most Linux distributions) this can cause memory
+fragmentation, which shows up as the process's memory growing over time. If
+you notice this in long-running processes such as Puma or Sidekiq, either
+limit the number of glibc's memory arenas, or switch to jemalloc:
+
+```sh
+MALLOC_ARENA_MAX=2 bundle exec puma # or
+LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2 bundle exec puma
+```
+
+You can further reduce memory usage at the cost of speed by lowering the
+number of threads libvips uses per image, and the size of its operation cache:
+
+```rb
+Vips.concurrency_set(1)      # threads per image (defaults to the number of CPU cores)
+Vips.cache_set_max(0)        # disable the operation cache
+```
+
+Since these settings are global, this gem doesn't change them for you.
 
 ## Methods
 
@@ -388,7 +443,8 @@ ImageProcessing::Vips
 ```
 
 The overlay can be a `String`, `Pathname`, object that responds to `#path`, or
-a `Vips::Image`.
+a `Vips::Image`. Overlays loaded from files are auto-rotated like the source
+image, so that they're composited upright.
 
 The [blend mode] can be specified via the `:mode` option (defaults to `"over"`).
 
@@ -512,7 +568,8 @@ See [`vips_jpegload()`], [`vips_pngload()`] etc. for more details on
 format-specific load options. Any provided options that are not defined for a
 specific loader will be ignored.
 
-Note that specifying any loader options disables [resize-on-load].
+Note that specifying any loader options disables [resize-on-load], except for
+`:max_pixels` (see [Large and slow images](#large-and-slow-images)).
 
 By default, libvips will select the appropriate loader based on the type of the
 source image. If libvips fails to determine the type of the source image, you
@@ -567,6 +624,15 @@ keep selected metadata, or `strip: true` on older libvips versions:
 ImageProcessing::Vips
   .saver(keep: :none) # strip all metadata
   .saver(keep: :icc)  # keep only the ICC profile
+  # ...
+```
+
+To abort saving that takes too long, use the `:timeout` saver option (see
+[Large and slow images](#large-and-slow-images)):
+
+```rb
+ImageProcessing::Vips
+  .saver(timeout: 10) # seconds
   # ...
 ```
 

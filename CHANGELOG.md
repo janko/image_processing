@@ -1,5 +1,11 @@
 ## HEAD
 
+* [vips] Add `:max_pixels` loader option for rejecting images with too many pixels, which keeps resize-on-load
+
+* [vips] Add `:timeout` saver option for aborting processing that takes too long
+
+* [vips] Auto-rotate overlays loaded from files in `#composite`, like the source image
+
 * [vips] `.valid_image?` now returns `false` for truncated and corrupt images on libvips 8.12+
 
 * [vips] Document the `:keep` saver option and the `:fail_on` loader option, which replace the deprecated `:strip` and `:fail` options

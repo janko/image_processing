@@ -31,6 +31,30 @@ module ImageProcessing
                                                    [-1, -1, -1]], 24
 
 
+      # Checks the :max_pixels loader option before processing. It's removed
+      # from loader options, so that it doesn't disable resize-on-load.
+      def self.call(source:, loader:, **)
+        if loader.key?(:max_pixels)
+          loader     = loader.dup
+          max_pixels = loader.delete(:max_pixels)
+
+          check_pixels(source, loader, max_pixels) if max_pixels
+        end
+
+        super(source:, loader:, **)
+      end
+
+      # Raises an error if the image has more pixels than the limit. Only the
+      # image header is read, so this is cheap even for large images.
+      def self.check_pixels(source, loader, max_pixels)
+        image  = source.is_a?(::Vips::Image) ? source : load_image(source, **loader, autorot: false)
+        pixels = image.width * image.height
+
+        return if pixels <= max_pixels
+
+        fail Error, "image has #{pixels} pixels (#{image.width}x#{image.height}), which exceeds the limit of #{max_pixels}"
+      end
+
       # Loads the image on disk into a Vips::Image object. Accepts additional
       # loader-specific options (e.g. interlacing). Afterwards auto-rotates the
       # image to be upright.
@@ -60,8 +84,43 @@ module ImageProcessing
       # Writes the Vips::Image object to disk. This starts the processing
       # pipeline defined in the Vips::Image object. Accepts additional
       # saver-specific options (e.g. quality). The saver is chosen by `format`
-      # when given, otherwise by the path's extension.
-      def self.save_image(image, path, format = nil, saver: nil, quality: nil, **options)
+      # when given, otherwise by the path's extension. Saving is aborted after
+      # `timeout` seconds when given.
+      def self.save_image(image, path, format = nil, timeout: nil, **)
+        if timeout
+          with_timeout(image, timeout) { |image| write_image(image, path, format, **) }
+        else
+          write_image(image, path, format, **)
+        end
+      end
+
+      # Kills processing of the image once it has run for the given number of
+      # seconds, and raises an error instead of the one libvips raises.
+      def self.with_timeout(image, seconds)
+        unless image.respond_to?(:set_progress)
+          fail Error, "the :timeout saver option requires ruby-vips 2.1+"
+        end
+
+        # avoid attaching the signal handler to the caller's image
+        image     = image.copy
+        timed_out = false
+        started   = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+        image.set_progress(true)
+        image.signal_connect("eval") do
+          if !timed_out && Process.clock_gettime(Process::CLOCK_MONOTONIC) - started >= seconds
+            timed_out = true
+            image.set_kill(true)
+          end
+        end
+
+        yield image
+      rescue ::Vips::Error
+        fail Error, "processing timed out after #{seconds} seconds" if timed_out
+        raise
+      end
+
+      def self.write_image(image, path, format = nil, saver: nil, quality: nil, **options)
         options[:Q] = quality if quality
 
         if saver
@@ -256,7 +315,8 @@ module ImageProcessing
         [width || ::Vips::MAX_COORD, height || ::Vips::MAX_COORD]
       end
 
-      # Converts the image on disk in various forms into a Vips::Image object.
+      # Converts the image on disk in various forms into a Vips::Image object,
+      # auto-rotated like the source image.
       def convert_to_image(object, name)
         return object if object.is_a?(::Vips::Image)
 
@@ -270,7 +330,7 @@ module ImageProcessing
           raise ArgumentError, "#{name} must be a Vips::Image, String, Pathname, or respond to #path"
         end
 
-        ::Vips::Image.new_from_file(path)
+        ::Vips::Image.new_from_file(path).autorot
       end
 
       module Utils
