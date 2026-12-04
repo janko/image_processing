@@ -33,19 +33,26 @@ module ImageProcessing
     #   .apply([[:resize_to_limit, [400, 400]], [:strip, true])
     def apply(operations)
       operations.inject(self) do |builder, (name, argument)|
-        if invalid_operation?(name)
+        if builder.send(:invalid_operation?, name)
           fail ArgumentError, "#{name.inspect} is not a valid ImageProcessing operation"
         end
 
-        if argument == true || argument == nil
-          builder.public_send(name)
-        elsif argument.is_a?(Array)
-          builder.public_send(name, *argument)
-        elsif argument.is_a?(Hash)
-          builder.public_send(name, **argument)
-        else
-          builder.public_send(name, argument)
+        result =
+          if argument == true || argument == nil
+            builder.public_send(name)
+          elsif argument.is_a?(Array)
+            builder.public_send(name, *argument)
+          elsif argument.is_a?(Hash)
+            builder.public_send(name, **argument)
+          else
+            builder.public_send(name, argument)
+          end
+
+        unless result.is_a?(Chainable)
+          fail ArgumentError, "#{name.inspect} is not a valid ImageProcessing operation"
         end
+
+        result
       end
     end
 

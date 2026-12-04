@@ -460,4 +460,18 @@ describe "ImageProcessing::Pipeline" do
     refute File.exist?("foo.txt")
   end
 
+  it "doesn't allow chaining onto non-builder objects via apply" do
+    [ImageProcessing::Vips, ImageProcessing::MiniMagick].each do |processor|
+      assert_raises ArgumentError do
+        processor.source(@portrait).apply([
+          [:options],
+          [:fetch, :processor],
+          [:const_get, "Kernel"],
+          [:system, "touch foo.txt"],
+        ])
+      end
+      refute File.exist?("foo.txt")
+    end
+  end
+
 end

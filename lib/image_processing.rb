@@ -33,8 +33,10 @@ module ImageProcessing
       else
         # A module such as Chainable can be extended into a Module object
         # (e.g. ImageProcessing::Vips), whose lookup also includes Module's
-        # methods like #class_eval, so only the module itself is allowed.
-        owner <= allowed_owner
+        # methods like #class_eval, so only the module itself is allowed. This
+        # also excludes classes including the module, such as Builder, whose
+        # methods (e.g. #options) can return objects other than builders.
+        owner == allowed_owner
       end
     end
   rescue NameError

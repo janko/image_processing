@@ -1,5 +1,7 @@
 ## HEAD
 
+* Prevent remote code execution when operation names in `#apply` come from user input and chain onto a builder method that returns a non-builder object, such as `#options` (reported by @tippletech1)
+
 * [vips] `.valid_image?` now returns `false` for truncated and corrupt images on libvips 8.12+
 
 * [vips] Document the `:keep` saver option and the `:fail_on` loader option, which replace the deprecated `:strip` and `:fail` options
