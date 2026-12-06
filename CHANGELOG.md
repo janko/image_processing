@@ -1,4 +1,4 @@
-## HEAD
+## 2.3.1 (2026-12-06)
 
 * Prevent reading arbitrary files when operation names in `#apply` come from user input, by rejecting `#source` (reported by @hgrgr and @7a6163)
 
