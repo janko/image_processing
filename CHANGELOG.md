@@ -1,3 +1,7 @@
+## HEAD
+
+* Prevent reading arbitrary files when operation names in `#apply` come from user input, by rejecting `#source` (reported by @hgrgr and @7a6163)
+
 ## 2.3.0 (2026-12-04)
 
 * Prevent remote code execution when operation names in `#apply` come from user input and chain onto a builder method that returns a non-builder object, such as `#options` (reported by @tippletech1)

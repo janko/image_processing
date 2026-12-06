@@ -101,9 +101,9 @@ module ImageProcessing
     # paths that bypass this early check (e.g. the #operation meta-builder).
     #
     # Bang names are rejected here because they are Chainable's execution
-    # shortcut (see #method_missing), not operations to chain. #branch and
-    # #call are rejected because they would let input overwrite internal
-    # builder options or the destination path.
+    # shortcut (see #method_missing), not operations to chain. #branch,
+    # #call and #source are rejected because they would let input overwrite
+    # internal builder options, the destination path or the source path.
     def invalid_operation?(name)
       name.end_with?("!") ||
         NON_OPERATION_METHODS.include?(name.to_s) ||
@@ -111,7 +111,7 @@ module ImageProcessing
     end
 
     # Chainable methods that must not be reachable through #apply.
-    NON_OPERATION_METHODS = %w[branch call].freeze
+    NON_OPERATION_METHODS = %w[branch call source].freeze
 
     # Assume that any unknown method names an operation supported by the
     # processor. Add a bang ("!") if you want processing to be performed.

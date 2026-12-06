@@ -444,6 +444,10 @@ describe "ImageProcessing::Pipeline" do
       ImageProcessing::Vips.source(@portrait).apply(call: { destination: "foo.txt" })
     end
     refute File.exist?("foo.txt")
+
+    assert_raises ArgumentError do
+      ImageProcessing::Vips.source(@portrait).apply(source: fixture_image("landscape.jpg").path)
+    end
   end
 
   it "doesn't allow bang operations in apply" do
