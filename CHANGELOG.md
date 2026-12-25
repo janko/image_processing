@@ -1,4 +1,4 @@
-## HEAD
+## 2.3.2 (2026-12-25)
 
 * [minimagick] Don't delete unrelated files next to the destination whose names start with the destination name (e.g. `photo-original.jpg` when saving to `photo.jpg`), nor raise the multi-layer error because of them (thanks to @vikashagarwal)
 
