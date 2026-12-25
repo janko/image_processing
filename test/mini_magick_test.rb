@@ -190,6 +190,37 @@ describe "ImageProcessing::MiniMagick" do
     assert_empty Dir["#{destination.path}-*"]
   end
 
+  it "keeps other files whose names start with the destination name" do
+    Dir.mktmpdir do |dir|
+      others = ["photo-original.jpg", "photo-1.jpg"].map { |name| File.join(dir, name) }
+      others.each { |path| FileUtils.cp(@portrait.path, path) }
+      destination = File.join(dir, "photo.jpg")
+
+      ImageProcessing::MiniMagick.source(@portrait).resize_to_limit(400, 400).call(destination:)
+
+      assert_equal [destination, *others].sort, Dir[File.join(dir, "*")].sort
+    end
+  end
+
+  it "deletes only the split layers when disallowing them" do
+    Dir.mktmpdir do |dir|
+      tiff = File.join(dir, "file.tiff")
+      ImageProcessing::MiniMagick.convert_shim do |convert|
+        convert.merge! [@portrait.path, @portrait.path]
+        convert << tiff
+      end
+      other = File.join(dir, "photo-original.jpg")
+      FileUtils.cp(@portrait.path, other)
+      FileUtils.cp(@portrait.path, File.join(dir, "photo-0.jpg"), preserve: true) # overwritten by a layer
+
+      assert_raises(ImageProcessing::Error) do
+        ImageProcessing::MiniMagick.source(tiff).call(destination: File.join(dir, "photo.jpg"))
+      end
+
+      assert_equal [tiff, other].sort, Dir[File.join(dir, "*")].sort
+    end
+  end
+
   it "allows resizing images without extension" do
     result1 = Tempfile.new("image") # no file extension
 

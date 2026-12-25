@@ -88,9 +88,11 @@ module ImageProcessing
         else
           magick << destination_path
         end
+
+        existing_layers = Utils.split_layers(destination_path) unless allow_splitting
         magick.call
 
-        Utils.disallow_split_layers!(destination_path) unless allow_splitting
+        Utils.disallow_split_layers!(destination_path, existing_layers) unless allow_splitting
       end
 
       # Resizes the image to not be larger than the specified dimensions.
@@ -236,13 +238,23 @@ module ImageProcessing
         # When a multi-layer format is being converted into a single-layer
         # format, ImageMagick will create multiple images, one for each layer.
         # We want to warn the user that this is probably not what they wanted.
-        def disallow_split_layers!(destination_path)
-          layers = Dir[destination_path.sub(/(\.\w+)?$/, '-*\0')]
+        # Files that were already there and didn't change aren't layers of this
+        # image, so they're left alone.
+        def disallow_split_layers!(destination_path, existing_layers = {})
+          layers = split_layers(destination_path).reject { |path, mtime| existing_layers[path] == mtime }
 
           if layers.any?
-            layers.each { |path| File.delete(path) }
+            layers.each_key { |path| File.delete(path) }
             raise Error, "Source format is multi-layer, but destination format is single-layer. If you care only about the first layer, add `.loader(page: 0)` to your pipeline. If you want to process each layer, see https://github.com/janko/image_processing/wiki/Splitting-a-PDF-into-multiple-images or use `.saver(allow_splitting: true)`."
           end
+        end
+
+        # Returns the files named like layers ImageMagick splits the destination
+        # into ("image-0.jpg", "image-1.jpg", ...), with their modification times.
+        def split_layers(destination_path)
+          Dir[destination_path.sub(/(\.\w+)?$/, '-*\0')]
+            .grep(/-\d+(\.\w+)?\z/)
+            .to_h { |path| [path, File.mtime(path)] }
         end
 
         # Applies options from the provided hash.
