@@ -1,3 +1,7 @@
+## HEAD
+
+* [minimagick] Don't delete unrelated files next to the destination whose names start with the destination name (e.g. `photo-original.jpg` when saving to `photo.jpg`), nor raise the multi-layer error because of them (thanks to @vikashagarwal)
+
 ## 2.3.1 (2026-12-06)
 
 * Prevent reading arbitrary files when operation names in `#apply` come from user input, by rejecting `#source` (reported by @hgrgr and @7a6163)
