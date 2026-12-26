@@ -1,4 +1,4 @@
-## HEAD
+## 2.3.3 (2026-12-26)
 
 * [vips] Auto-rotate `Vips::Image` sources when the first operation is a resize (thanks to @vikashagarwal)
 
