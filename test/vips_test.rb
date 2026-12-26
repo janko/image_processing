@@ -689,5 +689,11 @@ describe "ImageProcessing::Vips" do
       error = assert_raises(Vips::Error) { pipeline.call }
       assert_match "Corrupt JPEG data", error.message
     end
+
+    it "is skipped for Vips::Image sources, so that they are auto-rotated" do
+      image = Vips::Image.new_from_file(fixture_image("exif_portrait.jpg").path)
+
+      assert_dimensions [146, 300], ImageProcessing::Vips.source(image).resize_to_limit!(400, 300)
+    end
   end
 end
