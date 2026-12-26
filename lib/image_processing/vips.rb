@@ -179,15 +179,17 @@ module ImageProcessing
         # add alpha channel so that #gravity can use a transparent background
         overlay = overlay.add_alpha unless overlay.has_alpha?
 
-        # apply offset with correct gravity and make remainder transparent
+        # create image-sized transparent background and apply specified gravity and offset
         if offset
-          left, width = extend_side(overlay.width, offset.first, gravity.to_s[/west|east/])
-          top, height = extend_side(overlay.height, offset.last, gravity.to_s[/north|south/])
-          overlay = overlay.embed(left, top, width, height)
-        end
+          left = overlay_position(image.width, overlay.width, offset.first, gravity.to_s[/west|east/])
+          top = overlay_position(image.height, overlay.height, offset.last, gravity.to_s[/north|south/])
 
-        # create image-sized transparent background and apply specified gravity
-        overlay = overlay.gravity(gravity, image.width, image.height)
+          # extend the overlay first, because #embed fails if it's completely outside of the image
+          overlay = overlay.embed(left.abs, top.abs, overlay.width + 2 * left.abs, overlay.height + 2 * top.abs)
+          overlay = overlay.embed(left - left.abs, top - top.abs, image.width, image.height)
+        else
+          overlay = overlay.gravity(gravity, image.width, image.height)
+        end
 
         # apply the composition
         image.composite(overlay, mode, **)
@@ -250,14 +252,13 @@ module ImageProcessing
         [left, top, right - left, bottom - top]
       end
 
-      # Returns the position of the overlay on its extended side, and the length
-      # of that side. A centered overlay is extended by twice the offset, because
-      # gravity moves it by only half of the added length.
-      def extend_side(length, offset, edge)
+      # Returns where the overlay starts on one side of the image. The center is
+      # rounded like in Vips::Image#gravity.
+      def overlay_position(image_length, overlay_length, offset, edge)
         case edge
-        when "west", "north" then [offset, length + offset]
-        when "east", "south" then [0, length + offset]
-        else                      [offset + offset.abs, length + 2 * offset.abs]
+        when "west", "north" then offset
+        when "east", "south" then image_length - overlay_length - offset
+        else                      ((image_length - overlay_length) / 2.0).truncate + offset
         end
       end
 
