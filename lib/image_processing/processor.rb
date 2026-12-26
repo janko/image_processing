@@ -6,7 +6,8 @@ module ImageProcessing
         fail Error, "invalid source: #{source.inspect}"
       end
 
-      if operations.dig(0, 0).to_s.start_with?("resize_") &&
+      if source.is_a?(String) &&
+         operations.dig(0, 0).to_s.start_with?("resize_") &&
          loader.empty? &&
          supports_resize_on_load?
 
