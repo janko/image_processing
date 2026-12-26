@@ -642,6 +642,23 @@ describe "ImageProcessing::Vips" do
       assert_dimensions [600, 800], result
     end
 
+    it "applies the whole :offset on centered sides" do
+      black = Vips::Image.black(100, 100, bands: 3).copy(interpretation: :srgb)
+      white = black.crop(0, 0, 10, 10).invert
+
+      position = -> (gravity, offset) do
+        result = ImageProcessing::Vips.source(black).composite(white, gravity:, offset:).call(save: false)
+        result.extract_band(0).find_trim(background: 0).first(2)
+      end
+
+      assert_equal [65, 55], position.call("centre", [20, 10])
+      assert_equal [25, 35], position.call("centre", [-20, -10])
+      assert_equal [65, 10], position.call("north", [20, 10])
+      assert_equal [65, 80], position.call("south", [20, 10])
+      assert_equal [20, 55], position.call("west", [20, 10])
+      assert_equal [70, 55], position.call("east", [20, 10])
+    end
+
     it "accepts additional options" do
       @pipeline.composite!(@landscape, compositing_space: :grey16)
 

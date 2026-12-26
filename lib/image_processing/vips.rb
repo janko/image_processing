@@ -181,8 +181,9 @@ module ImageProcessing
 
         # apply offset with correct gravity and make remainder transparent
         if offset
-          opposite_gravity = gravity.to_s.gsub(/\w+/, "north"=>"south", "south"=>"north", "east"=>"west", "west"=>"east")
-          overlay = overlay.gravity(opposite_gravity, overlay.width + offset.first, overlay.height + offset.last)
+          left, width = extend_side(overlay.width, offset.first, gravity.to_s[/west|east/])
+          top, height = extend_side(overlay.height, offset.last, gravity.to_s[/north|south/])
+          overlay = overlay.embed(left, top, width, height)
         end
 
         # create image-sized transparent background and apply specified gravity
@@ -247,6 +248,17 @@ module ImageProcessing
         bottom = [top1 + height1, top2 + height2].max
 
         [left, top, right - left, bottom - top]
+      end
+
+      # Returns the position of the overlay on its extended side, and the length
+      # of that side. A centered overlay is extended by twice the offset, because
+      # gravity moves it by only half of the added length.
+      def extend_side(length, offset, edge)
+        case edge
+        when "west", "north" then [offset, length + offset]
+        when "east", "south" then [0, length + offset]
+        else                      [offset + offset.abs, length + 2 * offset.abs]
+        end
       end
 
       # Hack to allow omitting one dimension.
