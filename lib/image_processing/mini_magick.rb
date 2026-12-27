@@ -133,7 +133,7 @@ module ImageProcessing
       def crop(*args)
         case args.count
         when 1 then magick.crop(*args)
-        when 4 then magick.crop("#{args[2]}x#{args[3]}+#{args[0]}+#{args[1]}")
+        when 4 then magick.crop("#{args[2]}x#{args[3]}+#{args[0]}+#{args[1]}!")
         else fail ArgumentError, "wrong number of arguments (expected 1 or 4, got #{args.count})"
         end
       end

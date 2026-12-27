@@ -583,6 +583,11 @@ describe "ImageProcessing::MiniMagick" do
     it "accepts top, left, width, height arguments" do
       assert_dimensions [300, 300], @pipeline.crop!(0, 0, 300, 300)
     end
+
+    it "fits the canvas to the cropped area" do
+      result = @pipeline.convert("gif").crop!(20, 50, 300, 300)
+      assert_equal "300x300+0+0", MiniMagick::Image.new(result.path)["%g"]
+    end
   end
 
   describe "#rotate" do
