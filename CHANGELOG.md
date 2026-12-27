@@ -1,3 +1,7 @@
+## HEAD
+
+* [vips] Apply the whole `:offset` in `#composite` on sides where the gravity centers the overlay, where it was previously ignored, and support `:offset` with `"centre"` gravity, which previously raised an error (thanks to @vikashagarwal)
+
 ## 2.3.3 (2026-12-26)
 
 * [vips] Auto-rotate `Vips::Image` sources when the first operation is a resize (thanks to @vikashagarwal)
