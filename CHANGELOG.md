@@ -1,3 +1,7 @@
+## HEAD
+
+* [minimagick] Fit the canvas to the cropped area in `#crop` when called with four arguments, so that cropped GIFs don't keep the original size with an empty border, and coordinates of a subsequent `#crop` are relative to the cropped area, same as with libvips (thanks to @vikashagarwal)
+
 ## 2.3.4 (2026-12-27)
 
 * [vips] Apply the whole `:offset` in `#composite` on sides where the gravity centers the overlay, where it was previously ignored, and support `:offset` with `"centre"` gravity, which previously raised an error (thanks to @vikashagarwal)

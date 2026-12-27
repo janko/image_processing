@@ -227,8 +227,13 @@ You can also specify an ImageMagick geometry directly:
 
 ```rb
 ImageProcessing::MiniMagick
-  .crop("300x300+20+50") # extracts 300x300 area with top-left edge 20,50
+  .crop("300x300+20+50!") # extracts 300x300 area with top-left edge 20,50
 ```
+
+The `!` flag makes the canvas fit the cropped area, which the four-argument form
+does automatically. Without it, ImageMagick keeps the canvas of the original
+image, so a cropped GIF is shown at its original size with an empty border, and
+the coordinates of a subsequent crop are relative to the original image.
 
 #### `#rotate`
 
@@ -313,7 +318,8 @@ the source file doesn't have a file extension, the format will default to JPEG.
 
 When a destination path is given, its extension determines the format. When
 the destination path has no extension, as with a `/dev/fd/N` path, the format
-passed to `#convert` is used instead.
+passed to `#convert` is used instead. On macOS, a descriptor used as the
+destination needs to be opened for both reading and writing (e.g. `"w+b"`).
 
 #### `#define`
 
