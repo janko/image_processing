@@ -112,7 +112,7 @@ describe "ImageProcessing::MiniMagick" do
 
     it "saves in the #convert format to a destination named as an inherited descriptor" do
       destination = Tempfile.new("destination")
-      File.open(destination.path, "wb") do |file|
+      File.open(destination.path, "w+b") do |file|
         ImageProcessing::MiniMagick
           .loader(inherit_fds: [file])
           .convert("png")
