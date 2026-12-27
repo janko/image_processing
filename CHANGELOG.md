@@ -1,4 +1,4 @@
-## HEAD
+## 2.3.4 (2026-12-27)
 
 * [vips] Apply the whole `:offset` in `#composite` on sides where the gravity centers the overlay, where it was previously ignored, and support `:offset` with `"centre"` gravity, which previously raised an error (thanks to @vikashagarwal)
 
