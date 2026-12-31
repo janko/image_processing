@@ -62,9 +62,13 @@ module ImageProcessing
           input  = source_path
           input  = "#{loader}:#{input}" if loader
           input += "[#{page}]" if page
-          input += "[#{geometry}]" if geometry
+          input += "[#{geometry}]" if geometry && !page
 
+          # ImageMagick reads only one "[...]", and -extract is the same as
+          # "[geometry]".
+          magick.extract(geometry) if geometry && page
           magick << input
+          magick.extract.+ if geometry && page
         end
 
         magick.auto_orient if auto_orient

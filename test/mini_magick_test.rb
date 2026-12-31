@@ -127,7 +127,7 @@ describe "ImageProcessing::MiniMagick" do
         .loader(inherit_fds: [@portrait], loader: "jpg", page: 0, geometry: "300x300")
         .call(save: false)
 
-      assert_equal %W[jpg:/dev/fd/3[0][300x300] -auto-orient], magick.args
+      assert_equal %W[-extract 300x300 jpg:/dev/fd/3[0] +extract -auto-orient], magick.args
     end
   else
     it "tells the caller to upgrade when the installed mini_magick predates inherit_fds" do
@@ -239,6 +239,10 @@ describe "ImageProcessing::MiniMagick" do
   it "accepts geometry" do
     pipeline = ImageProcessing::MiniMagick.source(@portrait)
     assert_dimensions [300, 400], pipeline.loader(geometry: "400x400").call
+    assert_dimensions [300, 400], pipeline.loader(page: 0, geometry: "400x400").call
+
+    magick = pipeline.loader(geometry: "400x400").call(save: false)
+    assert_equal %W[#{@portrait.path}[400x400] -auto-orient], magick.args
   end
 
   it "auto orients by default" do
